@@ -1,0 +1,59 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:18
+    container_name: lab03_postgres
+    environment:
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: ecommerce_user
+      POSTGRES_PASSWORD: ecommerce_pass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./database/indexes.sql:/docker-entrypoint-initdb.d/02-indexes.sql
+      - ./database/sample-data.sql:/docker-entrypoint-initdb.d/03-sample-data.sql
+    networks:
+      - lab03_network
+
+  pgpool:
+    image: pgpool/pgpool:latest
+    container_name: lab03_pgpool
+    environment:
+      PGPOOL_BACKEND_NODES: "0:postgres:5432"
+      PGPOOL_POSTGRES_USERNAME: ecommerce_user
+      PGPOOL_POSTGRES_PASSWORD: ecommerce_pass
+      PGPOOL_ADMIN_USERNAME: admin
+      PGPOOL_ADMIN_PASSWORD: adminpass
+      PGPOOL_ENABLE_LOADBALANCING: "yes"
+      PGPOOL_MAX_POOL: "4"
+    ports:
+      - "5433:5432"
+      - "9999:9999"
+    volumes:
+      - ./pgpool/pgpool.conf:/opt/pgpool/etc/pgpool.conf
+      - ./pgpool/pool_hba.conf:/opt/pgpool/etc/pool_hba.conf
+    networks:
+      - lab03_network
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  adminer:
+    image: adminer:latest
+    container_name: lab03_adminer
+    ports:
+      - "8081:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: pgpool
+    networks:
+      - lab03_network
+    depends_on:
+      - pgpool
+
+volumes:
+  postgres_data:
+
+networks:
+  lab03_network:
+    driver: bridge

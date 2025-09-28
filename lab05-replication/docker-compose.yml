@@ -1,0 +1,83 @@
+version: '3.8'
+
+services:
+  postgres-master:
+    image: postgres:18
+    container_name: lab05_postgres_master
+    environment:
+      POSTGRES_DB: replica_test
+      POSTGRES_USER: replica_user
+      POSTGRES_PASSWORD: replica_pass
+      POSTGRES_REPLICATION_USER: replicator
+      POSTGRES_REPLICATION_PASSWORD: replicator_pass
+    command: [
+      "postgres",
+      "-c", "wal_level=replica",
+      "-c", "max_wal_senders=3",
+      "-c", "max_replication_slots=3",
+      "-c", "hot_standby=on"
+    ]
+    volumes:
+      - postgres_master_data:/var/lib/postgresql/data
+      - ./database/master-setup.sql:/docker-entrypoint-initdb.d/01-master-setup.sql
+    networks:
+      - lab05_network
+
+  postgres-slave:
+    image: postgres:18
+    container_name: lab05_postgres_slave
+    environment:
+      POSTGRES_DB: replica_test
+      POSTGRES_USER: replica_user
+      POSTGRES_PASSWORD: replica_pass
+      PGUSER: postgres
+    command: [
+      "postgres",
+      "-c", "hot_standby=on"
+    ]
+    volumes:
+      - postgres_slave_data:/var/lib/postgresql/data
+    depends_on:
+      - postgres-master
+    networks:
+      - lab05_network
+
+  pgpool:
+    image: pgpool/pgpool:4.5
+    container_name: lab05_pgpool
+    environment:
+      PGPOOL_BACKEND_NODES: "0:postgres-master:5432,1:postgres-slave:5432"
+      PGPOOL_POSTGRES_USERNAME: replica_user
+      PGPOOL_POSTGRES_PASSWORD: replica_pass
+      PGPOOL_ADMIN_USERNAME: admin
+      PGPOOL_ADMIN_PASSWORD: adminpass
+      PGPOOL_ENABLE_LOADBALANCING: "yes"
+      PGPOOL_MASTER_SLAVE_MODE: "on"
+    ports:
+      - "5432:5432"
+      - "9999:9999"
+    depends_on:
+      - postgres-master
+      - postgres-slave
+    networks:
+      - lab05_network
+
+  adminer:
+    image: adminer:latest
+    container_name: lab05_adminer
+    ports:
+      - "8080:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: pgpool
+    networks:
+      - lab05_network
+    depends_on:
+      - pgpool
+
+volumes:
+  postgres_master_data:
+  postgres_slave_data:
+
+networks:
+  lab05_network:
+    driver: bridge

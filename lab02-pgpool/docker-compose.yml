@@ -1,0 +1,62 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:18
+    container_name: lab02_postgres
+    environment:
+      POSTGRES_DB: testdb
+      POSTGRES_USER: testuser
+      POSTGRES_PASSWORD: testpass
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/init.sql:/docker-entrypoint-initdb.d/init.sql
+    networks:
+      - lab02_network
+    # ไม่ expose port ออกมา เพราะจะเชื่อมต่อผ่าน pgpool
+
+  pgpool:
+    image: pgpool/pgpool:4.5
+    container_name: lab02_pgpool
+    environment:
+      PGPOOL_BACKEND_NODES: "0:postgres:5432"
+      PGPOOL_POSTGRES_USERNAME: testuser
+      PGPOOL_POSTGRES_PASSWORD: testpass
+      PGPOOL_ADMIN_USERNAME: admin
+      PGPOOL_ADMIN_PASSWORD: adminpass
+      PGPOOL_ENABLE_LOADBALANCING: "yes"
+      PGPOOL_MAX_POOL: "4"
+      PGPOOL_CHILD_LIFE_TIME: "300"
+      PGPOOL_CLIENT_IDLE_LIMIT: "0"
+      PGPOOL_CONNECTION_LIFE_TIME: "0"
+      PGPOOL_CHILD_MAX_CONNECTIONS: "0"
+    ports:
+      - "5432:5432"
+      - "9999:9999"  # PCP port for administration
+    volumes:
+      - ./pgpool/pgpool.conf:/opt/pgpool/etc/pgpool.conf
+      - ./pgpool/pool_hba.conf:/opt/pgpool/etc/pool_hba.conf
+    networks:
+      - lab02_network
+    depends_on:
+      - postgres
+    restart: unless-stopped
+
+  adminer:
+    image: adminer:latest
+    container_name: lab02_adminer
+    ports:
+      - "8080:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: pgpool
+    networks:
+      - lab02_network
+    depends_on:
+      - pgpool
+
+volumes:
+  postgres_data:
+
+networks:
+  lab02_network:
+    driver: bridge

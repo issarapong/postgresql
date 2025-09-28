@@ -1,0 +1,66 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:18
+    container_name: lab06_postgres
+    environment:
+      POSTGRES_DB: secure_app
+      POSTGRES_USER: secure_user
+      POSTGRES_PASSWORD: secure_pass_123
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01-schema.sql
+      - ./database/security-setup.sql:/docker-entrypoint-initdb.d/02-security.sql
+      - ./ssl/server.crt:/var/lib/postgresql/server.crt
+      - ./ssl/server.key:/var/lib/postgresql/server.key
+    command: [
+      "postgres",
+      "-c", "ssl=on",
+      "-c", "ssl_cert_file=/var/lib/postgresql/server.crt",
+      "-c", "ssl_key_file=/var/lib/postgresql/server.key",
+      "-c", "log_connections=on",
+      "-c", "log_disconnections=on"
+    ]
+    networks:
+      - lab06_network
+
+  pgpool:
+    image: pgpool/pgpool:4.5
+    container_name: lab06_pgpool
+    environment:
+      PGPOOL_BACKEND_NODES: "0:postgres:5432"
+      PGPOOL_POSTGRES_USERNAME: secure_user
+      PGPOOL_POSTGRES_PASSWORD: secure_pass_123
+      PGPOOL_ADMIN_USERNAME: admin
+      PGPOOL_ADMIN_PASSWORD: admin_secure_123
+      PGPOOL_ENABLE_LOADBALANCING: "yes"
+    ports:
+      - "5432:5432"
+      - "9999:9999"
+    volumes:
+      - ./pgpool/pgpool.conf:/opt/pgpool/etc/pgpool.conf
+      - ./pgpool/pool_hba.conf:/opt/pgpool/etc/pool_hba.conf
+    networks:
+      - lab06_network
+    depends_on:
+      - postgres
+
+  adminer:
+    image: adminer:latest
+    container_name: lab06_adminer
+    ports:
+      - "8080:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: pgpool
+    networks:
+      - lab06_network
+    depends_on:
+      - pgpool
+
+volumes:
+  postgres_data:
+
+networks:
+  lab06_network:
+    driver: bridge
